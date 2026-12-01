@@ -433,6 +433,13 @@ namespace OpenWifi {
 											 UInfo.webtoken.access_token_);
 	}
 
+	void AuthService::AuthorizeExternal(SecurityObjects::UserInfoAndPolicy &UInfo) {
+		std::lock_guard Guard(Mutex_);
+		UInfo.userinfo.lastLogin = Utils::Now();
+		CreateToken(UInfo.userinfo.email, UInfo);
+		poco_information(Logger(), fmt::format("External login for {}.", UInfo.userinfo.email));
+	}
+
 	void AuthService::CreateSubToken(const std::string &UserName,
 									 SecurityObjects::UserInfoAndPolicy &UInfo) {
 		std::lock_guard Guard(Mutex_);
@@ -594,6 +601,11 @@ namespace OpenWifi {
 
 			if (UInfo.userinfo.waitingForEmailCheck) {
 				return USERNAME_PENDING_VERIFICATION;
+			}
+
+			//	Accounts created through OIDC have no password and can only log in via the IdP.
+			if (UInfo.userinfo.currentPassword.empty()) {
+				return INVALID_CREDENTIALS;
 			}
 
 			if (!ValidatePasswordHash(UserName, Password, UInfo.userinfo.currentPassword)) {
