@@ -136,6 +136,37 @@ components:
         refresh_token:
           type: string
 
+    OIDCLoginCodeRequest:
+      description: Redeem the one-time code OWSEC appended as ?oidc_code= after an OIDC login (grant_type=oidc_code).
+      type: object
+      properties:
+        code:
+          type: string
+      required:
+        - code
+
+    OIDCTokenExchangeRequest:
+      description: >-
+        RFC 8693 token exchange (grant_type=urn:ietf:params:oauth:grant-type:token-exchange).
+        A trusted backend (e.g. a NextAuth server) exchanges an IdP id_token for an OWSEC token.
+      type: object
+      properties:
+        subject_token:
+          type: string
+          description: The id_token issued by the OIDC provider (e.g. SURFconext).
+        subject_token_type:
+          type: string
+          default: urn:ietf:params:oauth:token-type:id_token
+        access_token:
+          type: string
+          description: Optional IdP access token, used to fetch additional claims from the userinfo endpoint.
+        client_secret:
+          type: string
+          description: Shared secret configured in oidc.exchange.secret.
+      required:
+        - subject_token
+        - client_secret
+
     WebTokenResult:
       description: Login and Refresh Tokens to be used in subsequent API calls.
       type: object
@@ -402,6 +433,7 @@ components:
             - facebook
             - linkedin
             - instagram
+            - oidc
         oauthUserInfo:
           type: string
         securityPolicy:
@@ -847,6 +879,10 @@ paths:
           name: grant_type
           schema:
             type: string
+            enum:
+              - refresh_token
+              - oidc_code
+              - urn:ietf:params:oauth:grant-type:token-exchange
             example: refresh_token
           required: false
       requestBody:
@@ -859,6 +895,8 @@ paths:
                 - $ref: '#/components/schemas/WebTokenRequest'
                 - $ref: '#/components/schemas/MFAChallengeResponse'
                 - $ref: '#/components/schemas/WebTokenRefreshRequest'
+                - $ref: '#/components/schemas/OIDCLoginCodeRequest'
+                - $ref: '#/components/schemas/OIDCTokenExchangeRequest'
       responses:
         200:
           description: successful operation
@@ -872,6 +910,52 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         404:
           $ref: '#/components/responses/NotFound'
+
+  /oidc/login:
+    get:
+      tags:
+        - Authentication
+      summary: Start an OIDC (e.g. SURFconext) login. Redirects the browser to the identity provider.
+      operationId: oidcLogin
+      security: []
+      parameters:
+        - in: query
+          name: returnTo
+          description: UI URL to return to. Must match openwifi.system.uri.ui or oidc.ui.allowed. Defaults to openwifi.system.uri.ui.
+          schema:
+            type: string
+          required: false
+      responses:
+        302:
+          description: Redirect to the identity provider.
+        400:
+          $ref: '#/components/responses/BadRequest'
+        403:
+          $ref: '#/components/responses/Unauthorized'
+
+  /oidc/callback:
+    get:
+      tags:
+        - Authentication
+      summary: OIDC redirect URI. Redirects back to the UI with ?oidc_code= (redeem via POST /oauth2?grant_type=oidc_code) or ?oidc_error=.
+      operationId: oidcCallback
+      security: []
+      parameters:
+        - in: query
+          name: code
+          schema:
+            type: string
+        - in: query
+          name: state
+          schema:
+            type: string
+        - in: query
+          name: error
+          schema:
+            type: string
+      responses:
+        302:
+          description: Redirect back to the UI.
 
   /suboauth2:
     post:

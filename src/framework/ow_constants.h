@@ -433,6 +433,17 @@ namespace OpenWifi::RESTAPI::Errors {
 
 	static const struct msg InvalidRRMAction { 1192, "Invalid RRM Action." };
 
+	static const struct msg OIDC_DISABLED { 1500, "OIDC login is not enabled." };
+	static const struct msg OIDC_INVALID_STATE { 1501, "OIDC login session is invalid or has expired." };
+	static const struct msg OIDC_TOKEN_INVALID { 1502, "OIDC token could not be validated." };
+	static const struct msg OIDC_NO_EMAIL { 1503, "OIDC identity provider did not release an e-mail address." };
+	static const struct msg OIDC_NO_ROLE { 1504, "No role could be assigned to this OIDC identity." };
+	static const struct msg OIDC_ORG_NOT_ALLOWED { 1505, "Your organization is not allowed to log in." };
+	static const struct msg OIDC_CODE_INVALID { 1506, "OIDC login code is invalid or has expired." };
+	static const struct msg OIDC_IDP_UNREACHABLE { 1507, "OIDC identity provider could not be reached." };
+	static const struct msg OIDC_INVALID_RETURN_URI { 1508, "OIDC return URI is not allowed." };
+	static const struct msg OIDC_IDENTITY_CONFLICT { 1509, "This account is already linked to another OIDC identity." };
+
     static const struct msg SimulationDoesNotExist {
         7000, "Simulation Instance ID does not exist."
     };

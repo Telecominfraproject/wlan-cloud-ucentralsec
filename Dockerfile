@@ -5,11 +5,20 @@ ARG VALIJASON_VERSION=tip-v1
 
 FROM debian:$DEBIAN_VERSION AS build-base
 
+# Debian 11 (bullseye) is end-of-life; its packages now live on archive.debian.org.
+RUN printf 'deb http://archive.debian.org/debian bullseye main\ndeb http://archive.debian.org/debian bullseye-updates main\ndeb http://archive.debian.org/debian-security bullseye-security main\n' > /etc/apt/sources.list
+
 RUN apt-get update && apt-get install --no-install-recommends -y \
-    make cmake g++ git curl zip unzip pkg-config \
+    make cmake ninja-build g++ git curl zip unzip pkg-config \
     libpq-dev libmariadb-dev libmariadbclient-dev-compat \
     librdkafka-dev libboost-all-dev libssl-dev \
     zlib1g-dev ca-certificates libcurl4-openssl-dev libfmt-dev
+
+# vcpkg needs CMake >= 3.21 on arm64 (it uses its own CMake on x64); take it from backports.
+RUN if [ "$(dpkg --print-architecture)" = "arm64" ]; then \
+        echo 'deb http://archive.debian.org/debian bullseye-backports main' >> /etc/apt/sources.list && \
+        apt-get update && apt-get install --no-install-recommends -y -t bullseye-backports cmake cmake-data; \
+    fi
 
 FROM build-base AS poco-build
 
@@ -55,18 +64,28 @@ RUN cmake --build . --target install
 
 FROM build-base AS owsec-build
 
-ADD CMakeLists.txt build /owsec/
 ADD overlays /owsec/overlays
 ADD cmake /owsec/cmake
-ADD src /owsec/src
-ADD .git /owsec/.git
 ARG VCPKG_VERSION=2022.11.14
-RUN git clone --depth 1 --branch ${VCPKG_VERSION} https://github.com/microsoft/vcpkg && \
+# The vcpkg triplet follows the build architecture (x64-linux, or arm64-linux for native
+# builds on e.g. Apple Silicon; vcpkg needs the system cmake/ninja there).
+RUN if [ "$(dpkg --print-architecture)" = "arm64" ]; then \
+        TRIPLET=arm64-linux; export VCPKG_FORCE_SYSTEM_BINARIES=1; \
+    else \
+        TRIPLET=x64-linux; \
+    fi && \
+    git clone --depth 1 --branch ${VCPKG_VERSION} https://github.com/microsoft/vcpkg && \
     ./vcpkg/bootstrap-vcpkg.sh && \
     mkdir /vcpkg/custom-triplets && \
-    cp /vcpkg/triplets/x64-linux.cmake /vcpkg/custom-triplets/x64-linux.cmake && \
-    sed -i 's/set(VCPKG_LIBRARY.*/set(VCPKG_LIBRARY_LINKAGE dynamic)/g' /vcpkg/custom-triplets/x64-linux.cmake && \
-    ./vcpkg/vcpkg install aws-sdk-cpp[sns]:x64-linux json-schema-validator:x64-linux --overlay-triplets=/vcpkg/custom-triplets --overlay-ports=/owsec/overlays
+    cp "$(find /vcpkg/triplets -name ${TRIPLET}.cmake | head -1)" /vcpkg/custom-triplets/${TRIPLET}.cmake && \
+    sed -i 's/set(VCPKG_LIBRARY.*/set(VCPKG_LIBRARY_LINKAGE dynamic)/g' /vcpkg/custom-triplets/${TRIPLET}.cmake && \
+    ./vcpkg/vcpkg install aws-sdk-cpp[sns]:${TRIPLET} json-schema-validator:${TRIPLET} --overlay-triplets=/vcpkg/custom-triplets --overlay-ports=/owsec/overlays && \
+    cp -a /vcpkg/installed/${TRIPLET}/lib /vcpkg/installed-lib
+
+# Sources are added after vcpkg so code changes don't rebuild the AWS SDK.
+ADD CMakeLists.txt build /owsec/
+ADD src /owsec/src
+ADD .git /owsec/.git
 
 COPY --from=poco-build /usr/local/include /usr/local/include
 COPY --from=poco-build /usr/local/lib /usr/local/lib
@@ -76,7 +95,8 @@ COPY --from=cppkafka-build /usr/local/lib /usr/local/lib
 WORKDIR /owsec
 RUN mkdir cmake-build
 WORKDIR /owsec/cmake-build
-RUN cmake -DCMAKE_TOOLCHAIN_FILE=/vcpkg/scripts/buildsystems/vcpkg.cmake ..
+RUN if [ "$(dpkg --print-architecture)" = "arm64" ]; then TRIPLET=arm64-linux; else TRIPLET=x64-linux; fi && \
+    cmake -DCMAKE_TOOLCHAIN_FILE=/vcpkg/scripts/buildsystems/vcpkg.cmake -DVCPKG_TARGET_TRIPLET=${TRIPLET} ..
 RUN cmake --build . --config Release -j8
 
 FROM debian:$DEBIAN_VERSION
@@ -90,6 +110,9 @@ RUN useradd "$OWSEC_USER"
 RUN mkdir /openwifi
 RUN mkdir -p "$OWSEC_ROOT" "$OWSEC_CONFIG" && \
     chown "$OWSEC_USER": "$OWSEC_ROOT" "$OWSEC_CONFIG"
+
+# Debian 11 (bullseye) is end-of-life; its packages now live on archive.debian.org.
+RUN printf 'deb http://archive.debian.org/debian bullseye main\ndeb http://archive.debian.org/debian bullseye-updates main\ndeb http://archive.debian.org/debian-security bullseye-security main\n' > /etc/apt/sources.list
 
 RUN apt-get update && apt-get install --no-install-recommends -y \
     librdkafka++1 gosu gettext ca-certificates bash jq curl wget \
@@ -107,7 +130,7 @@ RUN wget https://raw.githubusercontent.com/Telecominfraproject/wlan-cloud-ucentr
     -O /usr/local/share/ca-certificates/restapi-ca-selfsigned.crt
 
 COPY --from=owsec-build /owsec/cmake-build/owsec /openwifi/owsec
-COPY --from=owsec-build /vcpkg/installed/x64-linux/lib/ /usr/local/lib/
+COPY --from=owsec-build /vcpkg/installed-lib/ /usr/local/lib/
 COPY --from=cppkafka-build /cppkafka/cmake-build/src/lib/ /usr/local/lib/
 COPY --from=poco-build /poco/cmake-build/lib/ /usr/local/lib/
 COPY --from=valijson-build /usr/local/include /usr/local/include

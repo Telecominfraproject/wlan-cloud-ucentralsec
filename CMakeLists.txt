@@ -133,6 +133,7 @@ add_executable( owsec
         src/seclibs/cpptotp/otp.cpp src/seclibs/cpptotp/otp.h
         src/seclibs/cpptotp/sha1.cpp src/seclibs/cpptotp/sha1.h
         src/RESTAPI/RESTAPI_oauth2_handler.h src/RESTAPI/RESTAPI_oauth2_handler.cpp
+        src/RESTAPI/RESTAPI_oidc_handler.h src/RESTAPI/RESTAPI_oidc_handler.cpp
         src/RESTAPI/RESTAPI_users_handler.cpp src/RESTAPI/RESTAPI_users_handler.h
         src/RESTAPI/RESTAPI_user_handler.cpp src/RESTAPI/RESTAPI_user_handler.h
         src/RESTAPI/RESTAPI_action_links.cpp src/RESTAPI/RESTAPI_action_links.h
@@ -154,6 +155,7 @@ add_executable( owsec
         src/Daemon.h src/Daemon.cpp
         src/SpecialUserHelpers.h
         src/AuthService.h src/AuthService.cpp
+        src/OIDCService.h src/OIDCService.cpp
         src/StorageService.cpp src/StorageService.h
         src/SMTPMailerService.cpp src/SMTPMailerService.h
         src/SMSSender.cpp src/SMSSender.h

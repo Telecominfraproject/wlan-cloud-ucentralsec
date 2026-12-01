@@ -59,6 +59,9 @@ namespace OpenWifi {
 													SecurityObjects::UserInfoAndPolicy &UInfo,
 													bool &Expired);
 		void CreateToken(const std::string &UserName, SecurityObjects::UserInfoAndPolicy &UInfo);
+		//	Issue a normal OWSEC token for a user authenticated elsewhere (e.g. OIDC).
+		//	UInfo.userinfo must be filled in by the caller.
+		void AuthorizeExternal(SecurityObjects::UserInfoAndPolicy &UInfo);
 		[[nodiscard]] bool SetPassword(const std::string &Password,
 									   SecurityObjects::UserInfo &UInfo);
 		[[nodiscard]] const std::string &PasswordValidationExpression() const {

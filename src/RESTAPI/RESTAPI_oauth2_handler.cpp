@@ -10,6 +10,7 @@
 
 #include "AuthService.h"
 #include "MFAServer.h"
+#include "OIDCService.h"
 #include "RESTAPI_db_helpers.h"
 #include "RESTAPI_oauth2_handler.h"
 #include "StorageService.h"
@@ -81,6 +82,40 @@ namespace OpenWifi {
 			} else {
 				return UnAuthorized(RESTAPI::Errors::CANNOT_REFRESH_TOKEN);
 			}
+		}
+
+		//	OIDC: the UI redeems the one-time code it received after the IdP redirect.
+		if (grant_type == OIDCService::LOGIN_CODE_GRANT) {
+			SecurityObjects::UserInfoAndPolicy UInfo;
+			RESTAPI::Errors::msg Error{RESTAPI::Errors::SUCCESS};
+			if (!OIDCService()->RedeemLoginCode(GetS("code", Obj), UInfo, Error)) {
+				return UnAuthorized(Error);
+			}
+			Poco::JSON::Object Answer;
+			UInfo.webtoken.to_json(Answer);
+			return ReturnObject(Answer);
+		}
+
+		//	OIDC: RFC 8693 token exchange for a trusted backend (e.g. NextAuth) holding an
+		//	id_token from the IdP.
+		if (grant_type == OIDCService::TOKEN_EXCHANGE_GRANT) {
+			auto SubjectTokenType = GetS("subject_token_type", Obj);
+			if (!SubjectTokenType.empty() && SubjectTokenType != OIDCService::ID_TOKEN_TYPE) {
+				return BadRequest(RESTAPI::Errors::OIDC_TOKEN_INVALID, "unsupported subject_token_type");
+			}
+			SecurityObjects::UserInfoAndPolicy UInfo;
+			RESTAPI::Errors::msg Error{RESTAPI::Errors::SUCCESS};
+			if (!OIDCService()->ExchangeIdToken(GetS("subject_token", Obj),
+												GetS("access_token", Obj),
+												GetS("client_secret", Obj), UInfo, Error)) {
+				Logger_.information(fmt::format("OIDC-EXCHANGE({}): refused: {}",
+												Request->clientAddress().toString(),
+												Error.err_txt));
+				return UnAuthorized(Error);
+			}
+			Poco::JSON::Object Answer;
+			UInfo.webtoken.to_json(Answer);
+			return ReturnObject(Answer);
 		}
 
 		if (GetBoolParameter(RESTAPI::Protocol::REQUIREMENTS)) {
